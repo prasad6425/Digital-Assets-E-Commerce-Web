@@ -1,0 +1,417 @@
+// CreatorVault - Digital Product Selling Platform
+// Prisma Schema - SQLite (Development)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users ──────────────────────────────────────────────
+
+model User {
+  id              Int       @id @default(autoincrement())
+  email           String    @unique
+  passwordHash    String    @map("password_hash")
+  firstName       String?   @map("first_name")
+  lastName        String?   @map("last_name")
+  role            String    @default("customer") // customer, creator, admin
+  emailVerified   Boolean   @default(false) @map("email_verified")
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  status          String    @default("active") // active, suspended, banned
+  profileImageUrl String?   @map("profile_image_url")
+  bio             String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  lastLoginAt     DateTime? @map("last_login_at")
+
+  // Relations
+  creatorProfile    CreatorProfile?
+  orders            Order[]
+  reviews           Review[]
+  carts             Cart[]
+  wishlists         Wishlist[]
+  verificationTokens VerificationToken[]
+
+  @@index([email])
+  @@index([role])
+  @@index([status])
+  @@map("users")
+}
+
+// ─── Creator Profiles ───────────────────────────────────
+
+model CreatorProfile {
+  id                 Int       @id @default(autoincrement())
+  userId             Int       @unique @map("user_id")
+  storeName          String    @map("store_name")
+  storeSlug          String    @unique @map("store_slug")
+  bio                String?
+  avatarUrl          String?   @map("avatar_url")
+  bannerUrl          String?   @map("banner_url")
+  websiteUrl         String?   @map("website_url")
+  socialLinks        String?   @map("social_links") // Storing as JSON string for SQLite
+  isVerified         Boolean   @default(false) @map("is_verified")
+  payoutMethod       String?   @map("payout_method")
+  payoutDetails      String?   @map("payout_details") // Storing as JSON string for SQLite
+  defaultCurrency    String    @default("INR") @map("default_currency")
+  commissionRate     Decimal   @default(30.00) @map("commission_rate")
+  totalEarnings      Decimal   @default(0.00) @map("total_earnings")
+  totalSalesCount    Int       @default(0) @map("total_sales_count")
+  averageRating      Decimal?  @map("average_rating")
+  followersCount     Int       @default(0) @map("followers_count")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products   Product[]
+  orderItems OrderItem[]
+  payouts    Payout[]
+  coupons    Coupon[]
+
+  @@index([storeSlug])
+  @@index([isVerified])
+  @@map("creator_profiles")
+}
+
+// ─── Categories ─────────────────────────────────────────
+
+model Category {
+  id           Int      @id @default(autoincrement())
+  name         String   @unique
+  slug         String   @unique
+  description  String?
+  iconUrl      String?  @map("icon_url")
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  products Product[]
+
+  @@index([slug])
+  @@index([isActive])
+  @@map("categories")
+}
+
+// ─── Products ───────────────────────────────────────────
+
+model Product {
+  id              Int       @id @default(autoincrement())
+  creatorId       Int       @map("creator_id")
+  title           String
+  slug            String
+  description     String
+  categoryId      Int       @map("category_id")
+  price           Decimal
+  originalPrice   Decimal?  @map("original_price")
+  currency        String    @default("INR")
+  coverImageUrl   String    @map("cover_image_url")
+  status          String    @default("draft") // draft, pending_review, published, archived
+  isFeatured      Boolean   @default(false) @map("is_featured")
+  isActive        Boolean   @default(true) @map("is_active")
+  tags            String?   // Storing as JSON string or comma separated for SQLite
+  licenseType     String    @default("standard") @map("license_type")
+  version         String    @default("1.0")
+  viewsCount      Int       @default(0) @map("views_count")
+  downloadsCount  Int       @default(0) @map("downloads_count")
+  salesCount      Int       @default(0) @map("sales_count")
+  revenueTotal    Decimal   @default(0.00) @map("revenue_total")
+  averageRating   Decimal?  @map("average_rating")
+  reviewCount     Int       @default(0) @map("review_count")
+  enableReviews   Boolean   @default(true) @map("enable_reviews")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  publishedAt     DateTime? @map("published_at")
+  rejectionReason String?   @map("rejection_reason")
+  deletedAt       DateTime? @map("deleted_at")
+
+  // Relations
+  creator    CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  category   Category       @relation(fields: [categoryId], references: [id])
+  files      ProductFile[]
+  orderItems OrderItem[]
+  reviews    Review[]
+  cartItems  CartItem[]
+  wishlists  Wishlist[]
+
+  @@index([creatorId])
+  @@index([categoryId])
+  @@index([status])
+  @@index([isFeatured])
+  @@index([slug])
+  @@index([createdAt])
+  @@map("products")
+}
+
+// ─── Product Files ──────────────────────────────────────
+
+model ProductFile {
+  id            Int      @id @default(autoincrement())
+  productId     Int      @map("product_id")
+  fileName      String   @map("file_name")
+  fileKey       String   @map("file_key") // S3 key path
+  fileSizeBytes BigInt   @map("file_size_bytes")
+  fileMimeType  String?  @map("file_mime_type")
+  fileType      String   @default("main") @map("file_type") // main, bonus, guide
+  isMain        Boolean  @default(false) @map("is_main")
+  versionNumber Int      @default(1) @map("version_number")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  downloads Download[]
+
+  @@index([productId])
+  @@map("product_files")
+}
+
+// ─── Orders ─────────────────────────────────────────────
+
+model Order {
+  id                          Int       @id @default(autoincrement())
+  orderNumber                 String    @unique @map("order_number")
+  buyerId                     Int       @map("buyer_id")
+  status                      String    @default("pending") // pending, paid, failed, refunded, expired
+  totalAmount                 Decimal   @map("total_amount")
+  currency                    String    @default("INR")
+  discountAmount              Decimal   @default(0.00) @map("discount_amount")
+  couponId                    Int?      @map("coupon_id")
+  paymentGateway              String?   @map("payment_gateway")
+  paymentGatewayTransactionId String?   @map("payment_gateway_transaction_id")
+  paymentMethod               String?   @map("payment_method")
+  billingEmail                String?   @map("billing_email")
+  billingName                 String?   @map("billing_name")
+  createdAt                   DateTime  @default(now()) @map("created_at")
+  updatedAt                   DateTime  @updatedAt @map("updated_at")
+  paidAt                      DateTime? @map("paid_at")
+  expiresAt                   DateTime? @map("expires_at")
+
+  // Relations
+  buyer  User        @relation(fields: [buyerId], references: [id])
+  coupon Coupon?     @relation(fields: [couponId], references: [id])
+  items  OrderItem[]
+
+  @@index([buyerId])
+  @@index([status])
+  @@index([orderNumber])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+// ─── Order Items ────────────────────────────────────────
+
+model OrderItem {
+  id              Int      @id @default(autoincrement())
+  orderId         Int      @map("order_id")
+  productId       Int      @map("product_id")
+  creatorId       Int      @map("creator_id")
+  priceAtPurchase Decimal  @map("price_at_purchase")
+  currency        String   @default("INR")
+  platformFee     Decimal  @map("platform_fee")
+  creatorEarning  Decimal  @map("creator_earning")
+  quantity        Int      @default(1)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  // Relations
+  order     Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product        @relation(fields: [productId], references: [id])
+  creator   CreatorProfile @relation(fields: [creatorId], references: [id])
+  downloads Download[]
+  review    Review?
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([creatorId])
+  @@map("order_items")
+}
+
+// ─── Downloads ──────────────────────────────────────────
+
+model Download {
+  id               Int       @id @default(autoincrement())
+  orderItemId      Int       @map("order_item_id")
+  productFileId    Int       @map("product_file_id")
+  downloadToken    String    @unique @map("download_token")
+  expiresAt        DateTime  @map("expires_at")
+  downloadCount    Int       @default(0) @map("download_count")
+  maxDownloads     Int       @default(999) @map("max_downloads")
+  lastDownloadedAt DateTime? @map("last_downloaded_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  isExpired        Boolean   @default(false) @map("is_expired")
+
+  // Relations
+  orderItem   OrderItem   @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  productFile ProductFile @relation(fields: [productFileId], references: [id], onDelete: Cascade)
+
+  @@index([orderItemId])
+  @@index([productFileId])
+  @@index([downloadToken])
+  @@index([expiresAt])
+  @@map("downloads")
+}
+
+// ─── Coupons ────────────────────────────────────────────
+
+model Coupon {
+  id               Int       @id @default(autoincrement())
+  creatorId        Int?      @map("creator_id") // null = platform-wide
+  code             String
+  description      String?
+  discountType     String    @map("discount_type") // percentage, fixed_amount
+  discountValue    Decimal   @map("discount_value")
+  maxDiscountAmount Decimal? @map("max_discount_amount")
+  usageLimit       Int?      @map("usage_limit")
+  usageCount       Int       @default(0) @map("usage_count")
+  minPurchaseAmount Decimal? @map("min_purchase_amount")
+  isActive         Boolean   @default(true) @map("is_active")
+  startsAt         DateTime  @default(now()) @map("starts_at")
+  expiresAt        DateTime? @map("expires_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  creator CreatorProfile? @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  orders  Order[]
+
+  @@index([code])
+  @@index([isActive])
+  @@map("coupons")
+}
+
+// ─── Reviews ────────────────────────────────────────────
+
+model Review {
+  id                 Int      @id @default(autoincrement())
+  productId          Int      @map("product_id")
+  buyerId            Int      @map("buyer_id")
+  orderItemId        Int      @unique @map("order_item_id")
+  rating             Int      // 1-5
+  title              String?
+  comment            String?
+  isVerifiedPurchase Boolean  @default(true) @map("is_verified_purchase")
+  helpfulCount       Int      @default(0) @map("helpful_count")
+  status             String   @default("approved") // pending, approved, rejected
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  buyer     User      @relation(fields: [buyerId], references: [id])
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id])
+
+  @@index([productId])
+  @@index([buyerId])
+  @@index([status])
+  @@map("reviews")
+}
+
+// ─── Payouts ────────────────────────────────────────────
+
+model Payout {
+  id                   Int       @id @default(autoincrement())
+  creatorId            Int       @map("creator_id")
+  amount               Decimal
+  currency             String    @default("INR")
+  status               String    @default("pending") // pending, approved, processing, completed, failed
+  payoutMethod         String?   @map("payout_method")
+  transactionReference String?   @map("transaction_reference")
+  notes                String?
+  requestedAt          DateTime  @default(now()) @map("requested_at")
+  approvedAt           DateTime? @map("approved_at")
+  processedAt          DateTime? @map("processed_at")
+  failedReason         String?   @map("failed_reason")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  creator CreatorProfile @relation(fields: [creatorId], references: [id])
+
+  @@index([creatorId])
+  @@index([status])
+  @@map("payouts")
+}
+
+// ─── Carts ──────────────────────────────────────────────
+
+model Cart {
+  id        Int       @id @default(autoincrement())
+  userId    Int?      @map("user_id")
+  sessionId String?   @map("session_id")
+  status    String    @default("active") // active, abandoned, converted
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  expiresAt DateTime? @map("expires_at")
+
+  // Relations
+  user  User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@index([userId])
+  @@index([sessionId])
+  @@map("carts")
+}
+
+// ─── Cart Items ─────────────────────────────────────────
+
+model CartItem {
+  id        Int      @id @default(autoincrement())
+  cartId    Int      @map("cart_id")
+  productId Int      @map("product_id")
+  quantity  Int      @default(1)
+  addedAt   DateTime @default(now()) @map("added_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, productId])
+  @@index([cartId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+// ─── Wishlists ──────────────────────────────────────────
+
+model Wishlist {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  productId Int      @map("product_id")
+  addedAt   DateTime @default(now()) @map("added_at")
+
+  // Relations
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([userId])
+  @@index([productId])
+  @@map("wishlists")
+}
+
+// ─── Verification Tokens ────────────────────────────────
+
+model VerificationToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  token     String    @unique
+  tokenType String    @map("token_type") // email_verification, password_reset
+  isUsed    Boolean   @default(false) @map("is_used")
+  usedAt    DateTime? @map("used_at")
+  expiresAt DateTime  @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+  @@map("verification_tokens")
+}
